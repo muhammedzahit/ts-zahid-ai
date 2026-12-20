@@ -175,7 +175,9 @@ Akis:
    ederken (`gitMesgulMu`) 6 reddedilir.
 3. `llmIncele`: `LLM_BASE_URL` + `/chat/completions`, `Authorization: Bearer
    LLM_API_KEY`, `model`=`LLM_MODEL` (strata), `reasoning_effort`=high,
-   `max_tokens`=49152, timeout 30 dk, stream yok. Cevaptaki `<think>` blogu atilir.
+   `max_tokens`=131072, timeout 90 dk, stream yok. `LLM_REASONING_BUDGET_TOKENS`
+   doluysa `reasoning_budget_tokens` da gider (bos = dusunme siniri yok). Cevaptaki
+   `<think>` blogu atilir.
    Sistem mesaji Turkce, bulgular 🔴/🟠/🟡 onem sirasiyla.
 4. **Puan:** model cevabin ilk satirina `PUAN: NN/100` yazar (sistem mesajinda
    olcek: 90+ sorunsuz, 70-89 kucuk/orta, 50-69 onemli, <50 kritik; 🔴 varsa <50).
@@ -199,11 +201,11 @@ Akis:
    `kod_ara` (git grep -F, ilk 200), `commit_diff` (yalnizca incelenen sha'lar,
    50k karakterlik sayfalar), `staging_sorgu` (asagida). Arac sonucu 60k
    karakterde kesilir. Sinirlar: `KOD_REVIEW_MAX_ADIM`=40, `KOD_REVIEW_TOPLAM_SURE_MS`
-   =60 dk; dolunca `tool_choice: none` + "nihai cevabi yaz". Sunucu ilk istekte
+   =120 dk; dolunca `tool_choice: none` + "nihai cevabi yaz". Sunucu ilk istekte
    `tools`'u 400/404/422/500/501 ile reddederse araçsiz tek cagriya dusulur;
    `KOD_REVIEW_ARACLAR=kapali` ayni etkiyi zorlar.
 9. **Compact:** baglam tahmini (son cevabin `usage` tokenlari + sonradan eklenen
-   mesajlarin karakter/3'u) `LLM_CONTEXT_WINDOW`(262144) x 0.75'i gecince ve gecmiste
+   mesajlarin karakter/3'u) `LLM_CONTEXT_WINDOW`(262144) x `KOD_REVIEW_SIKISTIRMA_ORANI`(0.5)'i gecince ve gecmiste
    arac sonucu varsa: model gecmisi ozetler (`tool_choice: none`), gecmis
    `sistem, gorev, assistant[ozet], user[devam et]` olur. Yeni arac sonucu gelmeden
    tekrar tetiklenmez (dev ilk mesajda sonsuz dongu olmasin).
@@ -300,7 +302,8 @@ Akis:
      turda yine `5-2`'ye inceleme raporu olarak verilebilir. Webex: `40/100 → 85/100`.
 
 Model: kullanicinin DeepSeek harness'ta da kullandigi "Strata" (OpenAI
-completions uyumlu, 262k baglam, 49152 max token). Adres ve anahtar yalnizca
+completions uyumlu, 262k baglam, 131072 max token, 2026-12-20'den beri dusunme
+siniri yok: tek adimda 80k+ token dusunup 30 dk'yi asabiliyor). Adres ve anahtar yalnizca
 `.env`'de (`LLM_BASE_URL`, `LLM_API_KEY`). Harness'taki SearXNG MCP araci bu
 islemde kullanilmiyor.
 
@@ -490,6 +493,16 @@ hicbir odayi dinlemez (baslangicta uyari loglanir).
 - Bu dosyayi (memory.md) guncelle.
 
 ## Yapilanlar / Durum
+- [2026-12-20] **5. islem: Strata'da dusunme siniri kalkti, bot sinirlari genisledi.**
+  Evdeki Strata'dan `reasoning_budget_tokens` (24576) kaldirildi; bir denemede model
+  83k token dusundu ve tek istek 36 dk surdu. Eski `max_tokens` 49152 + 30 dk timeout
+  ile cevap bos kalabilir ya da istek zaman asimina dusebilirdi. Varsayilanlar:
+  `LLM_MAX_TOKENS` 131072, `LLM_TIMEOUT_MS` 90 dk, `KOD_REVIEW_TOPLAM_SURE_MS` 120 dk,
+  yeni `KOD_REVIEW_SIKISTIRMA_ORANI` 0.5 (eskiden sabit 0.75; 131k baglam modelin
+  dusunmesine kalsin), yeni istege bagli `LLM_REASONING_BUDGET_TOKENS` (yalnizca bota
+  dusunme siniri). `.env`'de bu degiskenler elle eski degerlere yazildiysa varsayilan
+  degil onlar gecerli: iki makinede de kontrol edilmeli. Dogrulama: test-offline.js.
+  **Gercek model ve VPS uzerinden 30 dk'dan uzun stream'siz istek denenmedi.**
 - [2026-11-11] **5-2 duzeltme + docx gorselleri.** (1) Prod'da `5-2` kuyruga
   `od_review_…md` / `PTY-…docx` yaziyordu (ilk harf eksik) → `5 onay`'da dosya
   bulunamadi. Neden: ortak alan yolundaki `İ` + Node 20.11 `path.win32.relative`
